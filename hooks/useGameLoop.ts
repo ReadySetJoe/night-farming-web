@@ -185,29 +185,44 @@ export const useGameLoop = (
           const arenaEnemies = prev.enemies.filter(enemy => enemy.scene === "arena");
           let enemies = [...prev.enemies];
           
-          // Spawn enemies based on time and horror level
-          const maxEnemies = Math.min(1 + Math.floor(prev.horrorState.currentLevel / 3), 4); // 1-4 enemies max
-          
-          if (arenaEnemies.length < maxEnemies) {
-            const eligibleTypes = getEligibleEnemyTypes(prev.gameTime.isNight, prev.horrorState.nightmareMode);
-            if (eligibleTypes.length > 0) {
-              const enemyType = getRandomEnemyType(eligibleTypes);
-              
-              // Spawn at random position around the edges
-              const margin = 2;
-              const isVertical = Math.random() < 0.5;
-              let spawnX, spawnY;
-              
-              if (isVertical) {
-                spawnX = Math.random() < 0.5 ? margin : arenaWorld[0].length - margin - 1;
-                spawnY = margin + Math.floor(Math.random() * (arenaWorld.length - margin * 2));
-              } else {
-                spawnX = margin + Math.floor(Math.random() * (arenaWorld[0].length - margin * 2));
-                spawnY = Math.random() < 0.5 ? margin : arenaWorld.length - margin - 1;
+          // If no enemies in arena, spawn initial set (always spawn a slime and a bat for variety)
+          if (arenaEnemies.length === 0) {
+            // Always spawn a slime
+            const slimeX = 3 + Math.floor(Math.random() * (arenaWorld[0].length - 6));
+            const slimeY = 3 + Math.floor(Math.random() * (arenaWorld.length - 6));
+            const slimeEnemy = createEnemy(`arena_slime_${Date.now()}`, "slime", slimeX, slimeY, "arena");
+            enemies.push(slimeEnemy);
+            
+            // Always spawn a bat for demonstration (regardless of time)
+            const batX = 3 + Math.floor(Math.random() * (arenaWorld[0].length - 6));
+            const batY = 3 + Math.floor(Math.random() * (arenaWorld.length - 6));
+            const batEnemy = createEnemy(`arena_bat_${Date.now() + 1}`, "bat", batX, batY, "arena");
+            enemies.push(batEnemy);
+          } else {
+            // Spawn additional enemies based on time and horror level
+            const maxEnemies = Math.min(2 + Math.floor(prev.horrorState.currentLevel / 3), 5); // 2-5 enemies max
+            
+            if (arenaEnemies.length < maxEnemies) {
+              const eligibleTypes = getEligibleEnemyTypes(prev.gameTime.isNight, prev.horrorState.nightmareMode);
+              if (eligibleTypes.length > 0) {
+                const enemyType = getRandomEnemyType(eligibleTypes);
+                
+                // Spawn at random position around the edges
+                const margin = 2;
+                const isVertical = Math.random() < 0.5;
+                let spawnX, spawnY;
+                
+                if (isVertical) {
+                  spawnX = Math.random() < 0.5 ? margin : arenaWorld[0].length - margin - 1;
+                  spawnY = margin + Math.floor(Math.random() * (arenaWorld.length - margin * 2));
+                } else {
+                  spawnX = margin + Math.floor(Math.random() * (arenaWorld[0].length - margin * 2));
+                  spawnY = Math.random() < 0.5 ? margin : arenaWorld.length - margin - 1;
+                }
+                
+                const enemy = createEnemy(`arena_${enemyType}_${Date.now()}`, enemyType, spawnX, spawnY, "arena");
+                enemies.push(enemy);
               }
-              
-              const enemy = createEnemy(`arena_${enemyType}_${Date.now()}`, enemyType, spawnX, spawnY, "arena");
-              enemies.push(enemy);
             }
           }
 

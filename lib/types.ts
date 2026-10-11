@@ -203,10 +203,15 @@ export interface Enemy {
   targetX?: number;
   targetY?: number;
   behaviorTimer: number;
-  currentBehavior: "chase" | "wander" | "pause";
+  currentBehavior: "chase" | "wander" | "pause" | "circle" | "strike";
   // Knockback properties
   isKnockedBack: boolean;
   knockbackVelocityX: number;
   knockbackVelocityY: number;
   knockbackTimer: number;
+  // Bat-specific properties
+  circleAngle?: number; // Current angle in the circle (0-2π)
+  circleRadius?: number; // Radius of circle around player
+  strikeSpeed?: number; // Speed multiplier during strike
+  previousBehavior?: "chase" | "wander" | "pause" | "circle" | "strike"; // Track previous state
 }

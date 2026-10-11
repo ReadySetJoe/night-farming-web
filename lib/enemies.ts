@@ -42,7 +42,7 @@ export const createEnemy = (
 ): Enemy => {
   const config = ENEMY_CONFIGS[type];
   
-  return {
+  const enemy: Enemy = {
     id,
     type,
     x,
@@ -64,6 +64,15 @@ export const createEnemy = (
     knockbackVelocityY: 0,
     knockbackTimer: 0,
   };
+  
+  // Initialize bat-specific properties
+  if (type === "bat") {
+    enemy.circleAngle = 0;
+    enemy.circleRadius = CELL_SIZE * 3.5;
+    enemy.strikeSpeed = 3.5;
+  }
+  
+  return enemy;
 };
 
 // Get enemy display emoji
@@ -163,12 +172,50 @@ export const updateEnemyAI = (
   );
   
   // Determine behavior based on distance and timer
-  if (distanceToPlayer < CELL_SIZE * 8) {
-    // Player is close - chase behavior
+  if (updatedEnemy.type === "bat") {
+    // Special behavior for bats - circle then strike
+    const closeRange = CELL_SIZE * 5; // Circle range
+    const strikeRange = CELL_SIZE * 7; // Max range before approaching
+    
+    if (distanceToPlayer > strikeRange) {
+      // Too far - approach the player
+      updatedEnemy.currentBehavior = "chase";
+      updatedEnemy.behaviorTimer = 0;
+    } else if (distanceToPlayer < closeRange && updatedEnemy.currentBehavior !== "strike") {
+      // Close enough to start circling
+      if (updatedEnemy.currentBehavior !== "circle") {
+        // Initialize circling parameters
+        updatedEnemy.currentBehavior = "circle";
+        updatedEnemy.circleRadius = CELL_SIZE * 3.5; // Circle at a medium distance
+        updatedEnemy.circleAngle = Math.atan2(
+          updatedEnemy.pixelY - playerPixelY,
+          updatedEnemy.pixelX - playerPixelX
+        );
+        updatedEnemy.behaviorTimer = 0;
+      } else if (updatedEnemy.behaviorTimer > 2000 + Math.random() * 2000) {
+        // After circling for 2-4 seconds, strike!
+        updatedEnemy.currentBehavior = "strike";
+        updatedEnemy.strikeSpeed = 3.5; // Fast strike speed
+        updatedEnemy.behaviorTimer = 0;
+      }
+    } else if (updatedEnemy.currentBehavior === "strike") {
+      // Continue striking until we hit or timeout
+      if (distanceToPlayer < CELL_SIZE * 0.8 || updatedEnemy.behaviorTimer > 1500) {
+        // Hit or missed - back to circling
+        updatedEnemy.currentBehavior = "circle";
+        updatedEnemy.behaviorTimer = 0;
+        updatedEnemy.circleAngle = Math.atan2(
+          updatedEnemy.pixelY - playerPixelY,
+          updatedEnemy.pixelX - playerPixelX
+        );
+      }
+    }
+  } else if (distanceToPlayer < CELL_SIZE * 8) {
+    // Player is close - chase behavior (for non-bat enemies)
     updatedEnemy.currentBehavior = "chase";
     updatedEnemy.behaviorTimer = 0;
   } else if (updatedEnemy.behaviorTimer > 2000) {
-    // Change behavior every 2 seconds
+    // Change behavior every 2 seconds (for non-bat enemies)
     const rand = Math.random();
     if (rand < 0.6) {
       updatedEnemy.currentBehavior = "chase";
@@ -182,27 +229,85 @@ export const updateEnemyAI = (
   
   // Execute behavior (different for each enemy type)
   switch (updatedEnemy.currentBehavior) {
+    case "circle":
+      // Bat-specific circling behavior
+      if (updatedEnemy.type === "bat") {
+        // Update circle angle (move around the circle)
+        const circleSpeed = 0.03; // Radians per frame
+        updatedEnemy.circleAngle = (updatedEnemy.circleAngle || 0) + circleSpeed;
+        
+        // Calculate target position on the circle
+        const targetX = playerPixelX + Math.cos(updatedEnemy.circleAngle!) * updatedEnemy.circleRadius!;
+        const targetY = playerPixelY + Math.sin(updatedEnemy.circleAngle!) * updatedEnemy.circleRadius!;
+        
+        // Move towards the target position on the circle
+        const moveDirection = getDirection(
+          updatedEnemy.pixelX, updatedEnemy.pixelY,
+          targetX, targetY
+        );
+        
+        // Smooth movement towards circle position
+        updatedEnemy.pixelX += moveDirection.x * enemy.speed * 1.5;
+        updatedEnemy.pixelY += moveDirection.y * enemy.speed * 1.5;
+        
+        // Add slight wobble for more natural flight
+        const wobble = Math.sin(updatedEnemy.circleAngle! * 4) * 0.3;
+        updatedEnemy.pixelY += wobble * enemy.speed;
+        
+        updatedEnemy.isMoving = true;
+        
+        // Face the player
+        const faceDirection = getDirection(
+          updatedEnemy.pixelX, updatedEnemy.pixelY,
+          playerPixelX, playerPixelY
+        );
+        if (Math.abs(faceDirection.x) > Math.abs(faceDirection.y)) {
+          updatedEnemy.facing = faceDirection.x > 0 ? "right" : "left";
+        } else {
+          updatedEnemy.facing = faceDirection.y > 0 ? "down" : "up";
+        }
+      }
+      break;
+      
+    case "strike":
+      // Bat-specific strike behavior
+      if (updatedEnemy.type === "bat") {
+        // Direct fast attack towards player
+        const strikeDirection = getDirection(
+          updatedEnemy.pixelX, updatedEnemy.pixelY,
+          playerPixelX, playerPixelY
+        );
+        
+        const strikeSpeed = updatedEnemy.strikeSpeed || 3.5;
+        updatedEnemy.pixelX += strikeDirection.x * enemy.speed * strikeSpeed;
+        updatedEnemy.pixelY += strikeDirection.y * enemy.speed * strikeSpeed;
+        
+        updatedEnemy.isMoving = true;
+        
+        // Face the strike direction
+        if (Math.abs(strikeDirection.x) > Math.abs(strikeDirection.y)) {
+          updatedEnemy.facing = strikeDirection.x > 0 ? "right" : "left";
+        } else {
+          updatedEnemy.facing = strikeDirection.y > 0 ? "down" : "up";
+        }
+      }
+      break;
+      
     case "chase":
       if (updatedEnemy.type === "bat") {
-        // Bats: Fast, erratic flight patterns
+        // Bats approach with some erratic movement when far away
         const chaseDirection = getDirection(
           enemy.pixelX, enemy.pixelY,
           playerPixelX, playerPixelY
         );
         
-        // Much more erratic movement for bats
-        const randomOffset = 0.8;
+        // Less erratic when approaching from distance
+        const randomOffset = 0.4;
         const randomX = (Math.random() - 0.5) * randomOffset;
         const randomY = (Math.random() - 0.5) * randomOffset;
         
         updatedEnemy.pixelX += (chaseDirection.x + randomX) * enemy.speed;
         updatedEnemy.pixelY += (chaseDirection.y + randomY) * enemy.speed;
-        
-        // Bats change direction frequently
-        if (Math.random() < 0.3) {
-          updatedEnemy.currentBehavior = "wander";
-          updatedEnemy.behaviorTimer = 0;
-        }
       } else if (updatedEnemy.type === "skeleton") {
         // Skeletons: Slow but relentless, straight-line pursuit
         const chaseDirection = getDirection(
